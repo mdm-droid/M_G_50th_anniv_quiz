@@ -95,7 +95,7 @@ create or replace function public.create_game()
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_chars text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
