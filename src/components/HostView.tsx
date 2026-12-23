@@ -23,7 +23,7 @@ import type { GameRecord, HostSession, PlayerRecord, QuestionStats } from '../ty
 
 const HOST_SESSION_KEY = 'golden50_host_session_v1';
 const HOST_AUTH_KEY = 'golden50_host_authed_v1';
-const REQUIRED_HOST_PIN = (import.meta.env.VITE_HOST_PIN?.trim() || '1976');
+const REQUIRED_HOST_PIN = (import.meta.env.VITE_HOST_PIN?.trim() || '1977');
 
 interface HostViewProps {
   onBackHome: () => void;
@@ -380,7 +380,7 @@ export function HostView({ onBackHome }: HostViewProps) {
           </form>
 
           <p className="mt-5 text-xs text-center text-[#efe2c4]/50">
-            Default PIN is <code className="text-[#f3dc92]">1976</code> (configurable via <code>VITE_HOST_PIN</code>).
+            Default PIN is <code className="text-[#f3dc92]">1977</code> (configurable via <code>VITE_HOST_PIN</code>).
           </p>
         </div>
       </main>

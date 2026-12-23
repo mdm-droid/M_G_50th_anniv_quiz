@@ -6,7 +6,7 @@ import type { QuizQuestion } from '../types/quiz';
 export const EVENT_CONFIG = {
   coupleNames: 'Mark & Grace',
   milestoneTitle: '50th Golden Anniversary',
-  yearsSpan: '1976 – 2026',
+  yearsSpan: '1977 – 2027',
   subtitle: 'How well do you know fifty years of love, adventure & family memories?',
   /**
    * Drop your landing page photo into the `public/` folder as `anniversary-photo.jpg`
@@ -141,7 +141,7 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: 'What was one unexpected thing or funny mishap on their wedding day?',
     options: [
       'Mark accidentally locked the keys in the getaway car',
-      'The singer started her song over after starting it wrong',
+      'The wedding song started off key',
       'A sudden Texas thunderstorm knocked out the lights',
       'The wedding cake nearly slid off the table',
     ],
@@ -328,7 +328,7 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
       'Meeting incredible people',
     ],
     correctIndex: 3,
-    funFact: 'They served on Assemblies in Talara & Ciudad Ojeda!',
+    funFact: 'They formed and were members of the first Assemblies in Ciudad Ojeda, Venezuela and Talara, Peru.  (Also, first LSA of Round Rock)',
   },
   {
     id: 'r3-q14',

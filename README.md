@@ -16,7 +16,7 @@ A live Jackbox / Kahoot-style trivia web app built with **React + Vite + Tailwin
 npm install
 npm run dev
 ```
-1. Open the local URL in one tab and click **Host Screen** (default PIN: `1976`).
+1. Open the local URL in one tab and click **Host Screen** (default PIN: `1977`).
 2. Open the local URL in 1–2 other tabs, enter the 4-letter room code + a name, and play through the rounds!
 
 ---
@@ -34,7 +34,7 @@ npm run dev
    ```env
    VITE_SUPABASE_URL=https://your-project-ref.supabase.co
    VITE_SUPABASE_ANON_KEY=your-public-anon-key
-   VITE_HOST_PIN=1976
+   VITE_HOST_PIN=1977
    ```
 4. Restart `npm run dev` — the Local Preview banner will disappear and real phones can now join!
 
@@ -46,5 +46,5 @@ npm run dev
 3. Go to **Settings → Secrets and variables → Actions** and add these Repository Secrets:
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
-   - `VITE_HOST_PIN` (optional, defaults to `1976`)
+   - `VITE_HOST_PIN` (optional, defaults to `1977`)
 4. Push to `main` (or trigger **Actions → Deploy to GitHub Pages**). Your quiz will be live at `https://<your-username>.github.io/<repo-name>/`!
