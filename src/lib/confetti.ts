@@ -2,6 +2,10 @@ import confetti from 'canvas-confetti';
 
 const GOLD_PALETTE = ['#d4af37', '#f5d87e', '#faf3e3', '#e5c158', '#ffffff', '#b88e22'];
 
+export function clearConfetti(): void {
+  confetti.reset();
+}
+
 export function fireCelebrationBurst(): void {
   confetti({
     particleCount: 70,

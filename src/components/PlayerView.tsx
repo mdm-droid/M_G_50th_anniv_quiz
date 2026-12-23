@@ -7,11 +7,14 @@ import {
   LogOut,
   Sparkles,
   Trophy,
+  Volume2,
+  VolumeX,
   XCircle,
 } from 'lucide-react';
 import { EVENT_CONFIG, QUIZ_QUESTIONS } from '../data/questions';
 import { backend } from '../lib/backend';
-import { fireCelebrationBurst, firePodiumFireworks } from '../lib/confetti';
+import { clearConfetti, fireCelebrationBurst, firePodiumFireworks } from '../lib/confetti';
+import { sound } from '../lib/sound';
 import { AnswerShape, OPTION_THEMES } from './AnswerShape';
 import type { GameRecord, PlayerRoundResult, PlayerSession } from '../types/quiz';
 
@@ -26,11 +29,22 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
-  const [roundResult, setRoundResult] = useState<PlayerRoundResult | null>(null);
+  const [roundResultState, setRoundResultState] = useState<{
+    questionIndex: number;
+    result: PlayerRoundResult;
+  } | null>(null);
   const [remainingMs, setRemainingMs] = useState<number>(0);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(sound.enabled);
 
   const lastQuestionIdxRef = useRef<number>(-2);
   const celebratedKeyRef = useRef<string>('');
+
+  const latestResult = roundResultState?.result ?? null;
+  const currentRoundResult =
+    game && roundResultState?.questionIndex === game.current_question_index
+      ? roundResultState.result
+      : null;
+  const displayResult = currentRoundResult ?? latestResult;
 
   const currentQuestion = useMemo(() => {
     if (!game || game.current_question_index < 0) return null;
@@ -58,12 +72,17 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
           latest.status === 'leaderboard' ||
           latest.status === 'finished'
         ) {
+          const qIdx = latest.current_question_index;
           const res = await backend.getPlayerRoundResult(
             session.gameId,
             session.playerId,
-            latest.current_question_index
+            qIdx
           );
-          if (res) setRoundResult(res);
+          if (res) {
+            setRoundResultState((prev) =>
+              prev && prev.questionIndex > qIdx ? prev : { questionIndex: qIdx, result: res }
+            );
+          }
         }
       }
     } catch {
@@ -120,35 +139,49 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
       (game.status === 'reveal' || game.status === 'leaderboard' || game.status === 'finished') &&
       game.current_question_index >= 0
     ) {
+      let cancelled = false;
+      const qIdx = game.current_question_index;
       const jitter = Math.floor(Math.random() * 250);
       const t = window.setTimeout(() => {
         void backend
-          .getPlayerRoundResult(session.gameId, session.playerId, game.current_question_index)
+          .getPlayerRoundResult(session.gameId, session.playerId, qIdx)
           .then((res) => {
-            if (res) setRoundResult(res);
+            if (!cancelled && res) {
+              setRoundResultState({ questionIndex: qIdx, result: res });
+            }
           });
       }, jitter);
-      return () => window.clearTimeout(t);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(t);
+      };
     }
   }, [game?.status, game?.current_question_index, session.gameId, session.playerId]);
 
   useEffect(() => {
-    if (!game || !roundResult) return;
+    if (!game || !currentRoundResult) return;
 
-    if (game.status === 'reveal' && roundResult.is_correct) {
+    if (game.status === 'reveal') {
       const key = `reveal-${game.current_question_index}`;
       if (celebratedKeyRef.current !== key) {
         celebratedKeyRef.current = key;
-        fireCelebrationBurst();
+        const isVisible = document.visibilityState === 'visible';
+        if (currentRoundResult.is_correct) {
+          fireCelebrationBurst();
+          if (isVisible) sound.playCorrect();
+        } else {
+          clearConfetti();
+          if (isVisible) sound.playWrong();
+        }
       }
-    } else if (game.status === 'finished' && roundResult.rank <= 3) {
+    } else if (game.status === 'finished' && currentRoundResult.rank <= 3) {
       const key = 'finished-podium';
       if (celebratedKeyRef.current !== key) {
         celebratedKeyRef.current = key;
         return firePodiumFireworks();
       }
     }
-  }, [game?.status, game?.current_question_index, roundResult]);
+  }, [game?.status, game?.current_question_index, currentRoundResult]);
 
   useEffect(() => {
     if (!game || game.status !== 'question' || !game.question_started_at) {
@@ -168,6 +201,7 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
 
   const handleVote = async (optionIdx: number) => {
     if (!game || game.status !== 'question' || selectedOption !== null || submitting) return;
+    sound.unlock();
     setSubmitting(true);
     setSubmitMessage(null);
     setSelectedOption(optionIdx);
@@ -206,14 +240,27 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {roundResult && (
+          {latestResult && (
             <div className="rounded-xl bg-[#d4af37]/15 border border-[#d4af37]/35 px-3 py-1 text-right">
               <div className="font-mono text-sm font-extrabold text-[#f3dc92]">
-                {roundResult.score.toLocaleString()}
+                {latestResult.score.toLocaleString()}
               </div>
               <div className="text-[9px] uppercase tracking-wider text-[#efe2c4]/70">pts</div>
             </div>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              const next = !soundEnabled;
+              setSoundEnabled(next);
+              sound.enabled = next;
+              if (next) sound.unlock();
+            }}
+            title={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+            className="p-2 rounded-xl border border-[#d4af37]/25 bg-[#162542]/70 text-[#efe2c4]/80 hover:text-white cursor-pointer"
+          >
+            {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 opacity-60" />}
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -355,54 +402,41 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
             )}
           </div>
         ) : game.status === 'reveal' && currentQuestion ? (
-          <div className="glass-card rounded-3xl p-7 text-center space-y-5 animate-pop-in">
-            {roundResult?.is_correct ? (
-              <>
-                <div className="w-16 h-16 rounded-full bg-[#1e6e52]/30 border-2 border-[#6ed1ae] flex items-center justify-center mx-auto">
-                  <CheckCircle2 className="w-9 h-9 text-[#8ce8c4]" />
-                </div>
-                <div>
-                  <p className="text-xs uppercase tracking-[0.22em] text-[#8ce8c4] font-bold">
-                    Spot On!
-                  </p>
-                  <h2 className="font-display text-4xl font-bold gold-text-gradient mt-1">
-                    +{roundResult.points_awarded.toLocaleString()} pts
-                  </h2>
-                  {roundResult.streak >= 2 && (
-                    <div className="inline-flex items-center gap-1.5 mt-3 rounded-full bg-[#c98320]/25 border border-[#f0c06c]/50 px-3.5 py-1 text-xs font-bold text-[#ffd78c]">
-                      <Flame className="w-4 h-4 fill-[#f0a830] text-[#f0a830]" />
-                      <span>{roundResult.streak} in a row!</span>
-                    </div>
-                  )}
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="w-16 h-16 rounded-full bg-[#a62d3d]/25 border-2 border-[#e07b87]/60 flex items-center justify-center mx-auto">
-                  <XCircle className="w-9 h-9 text-[#ff9aa6]" />
-                </div>
-                <div>
-                  <p className="text-xs uppercase tracking-[0.22em] text-[#ff9aa6] font-bold">
-                    {roundResult?.answered ? 'Not Quite!' : 'Out of Time'}
-                  </p>
-                  <h2 className="font-display text-2xl font-bold text-[#faf3e3] mt-1">
-                    Correct Answer:
-                  </h2>
-                  <p className="mt-2 rounded-2xl bg-[#d4af37]/15 border border-[#d4af37]/45 px-4 py-3 text-base font-bold text-[#f3dc92]">
-                    {currentQuestion.options[currentQuestion.correctIndex]}
-                  </p>
-                </div>
-              </>
-            )}
+          !currentRoundResult ? (
+            <div className="glass-card rounded-3xl p-7 text-center space-y-4 animate-pop-in">
+              <Sparkles className="w-9 h-9 text-[#e5c158] animate-pulse mx-auto" />
+              <p className="font-display text-xl text-[#faf3e3]">Checking your answer...</p>
+            </div>
+          ) : currentRoundResult.is_correct ? (
+            <div
+              key={`reveal-correct-${game.current_question_index}`}
+              className="glass-card rounded-3xl p-7 text-center space-y-5 animate-pop-in"
+            >
+              <div className="w-16 h-16 rounded-full bg-[#1e6e52]/30 border-2 border-[#6ed1ae] flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-9 h-9 text-[#8ce8c4]" />
+              </div>
+              <div>
+                <p className="text-xs uppercase tracking-[0.22em] text-[#8ce8c4] font-bold">
+                  Spot On!
+                </p>
+                <h2 className="font-display text-4xl font-bold gold-text-gradient mt-1">
+                  +{currentRoundResult.points_awarded.toLocaleString()} pts
+                </h2>
+                {currentRoundResult.streak >= 2 && (
+                  <div className="inline-flex items-center gap-1.5 mt-3 rounded-full bg-[#c98320]/25 border border-[#f0c06c]/50 px-3.5 py-1 text-xs font-bold text-[#ffd78c]">
+                    <Flame className="w-4 h-4 fill-[#f0a830] text-[#f0a830]" />
+                    <span>{currentRoundResult.streak} in a row!</span>
+                  </div>
+                )}
+              </div>
 
-            {roundResult && (
               <div className="grid grid-cols-2 gap-3 pt-2">
                 <div className="rounded-2xl bg-[#0b1324]/80 border border-[#d4af37]/25 p-3.5">
                   <div className="text-[11px] uppercase tracking-wider text-[#efe2c4]/65">
                     Total Score
                   </div>
                   <div className="font-mono text-2xl font-extrabold text-[#f3dc92] mt-0.5">
-                    {roundResult.score.toLocaleString()}
+                    {currentRoundResult.score.toLocaleString()}
                   </div>
                 </div>
                 <div className="rounded-2xl bg-[#0b1324]/80 border border-[#d4af37]/25 p-3.5">
@@ -410,15 +444,82 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
                     Current Rank
                   </div>
                   <div className="font-mono text-2xl font-extrabold text-[#faf3e3] mt-0.5">
-                    #{roundResult.rank}
+                    #{currentRoundResult.rank}
                     <span className="text-xs font-normal text-[#efe2c4]/55">
-                      /{roundResult.total_players}
+                      /{currentRoundResult.total_players}
                     </span>
                   </div>
                 </div>
               </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div
+              key={`reveal-miss-${game.current_question_index}`}
+              className="glass-card relative overflow-hidden rounded-3xl p-7 text-center space-y-5 border-[#e07b87]/45 animate-miss-shake"
+            >
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 -top-12 h-44 animate-miss-glow"
+                style={{
+                  background:
+                    'radial-gradient(ellipse at top, rgba(192, 57, 75, 0.34) 0%, rgba(166, 45, 61, 0.1) 50%, transparent 78%)',
+                }}
+              />
+
+              <div className="relative w-16 h-16 mx-auto flex items-center justify-center">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#e07b87]/60 animate-miss-ripple"
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-full border border-[#ff9aa6]/45 animate-miss-ripple"
+                  style={{ animationDelay: '160ms' }}
+                />
+                <div className="relative w-16 h-16 rounded-full bg-[#a62d3d]/30 border-2 border-[#e07b87]/75 flex items-center justify-center shadow-[0_0_24px_rgba(192,57,75,0.35)] animate-miss-icon">
+                  {currentRoundResult.answered ? (
+                    <XCircle className="w-9 h-9 text-[#ff9aa6]" />
+                  ) : (
+                    <Clock className="w-9 h-9 text-[#ff9aa6]" />
+                  )}
+                </div>
+              </div>
+
+              <div className="relative">
+                <p className="text-xs uppercase tracking-[0.22em] text-[#ff9aa6] font-bold">
+                  {currentRoundResult.answered ? 'Not Quite!' : 'Out of Time'}
+                </p>
+                <h2 className="font-display text-2xl font-bold text-[#faf3e3] mt-1">
+                  Correct Answer:
+                </h2>
+                <p className="mt-2 rounded-2xl bg-[#d4af37]/15 border border-[#d4af37]/45 px-4 py-3 text-base font-bold text-[#f3dc92]">
+                  {currentQuestion.options[currentQuestion.correctIndex]}
+                </p>
+              </div>
+
+              <div className="relative grid grid-cols-2 gap-3 pt-2">
+                <div className="rounded-2xl bg-[#0b1324]/80 border border-[#d4af37]/25 p-3.5">
+                  <div className="text-[11px] uppercase tracking-wider text-[#efe2c4]/65">
+                    Total Score
+                  </div>
+                  <div className="font-mono text-2xl font-extrabold text-[#f3dc92] mt-0.5">
+                    {currentRoundResult.score.toLocaleString()}
+                  </div>
+                </div>
+                <div className="rounded-2xl bg-[#0b1324]/80 border border-[#d4af37]/25 p-3.5">
+                  <div className="text-[11px] uppercase tracking-wider text-[#efe2c4]/65">
+                    Current Rank
+                  </div>
+                  <div className="font-mono text-2xl font-extrabold text-[#faf3e3] mt-0.5">
+                    #{currentRoundResult.rank}
+                    <span className="text-xs font-normal text-[#efe2c4]/55">
+                      /{currentRoundResult.total_players}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )
         ) : game.status === 'leaderboard' ? (
           <div className="glass-card rounded-3xl p-7 text-center space-y-5 animate-pop-in">
             <Trophy className="w-12 h-12 text-[#e5c158] mx-auto" />
@@ -427,11 +528,11 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
                 Standings Update
               </p>
               <h2 className="font-display text-3xl font-bold text-[#faf3e3] mt-1">
-                {roundResult ? `You're in #${roundResult.rank} Place!` : 'Check the Big Screen!'}
+                {displayResult ? `You're in #${displayResult.rank} Place!` : 'Check the Big Screen!'}
               </h2>
-              {roundResult && (
+              {displayResult && (
                 <p className="font-mono text-2xl font-extrabold gold-text-gradient mt-2">
-                  {roundResult.score.toLocaleString()} points
+                  {displayResult.score.toLocaleString()} points
                 </p>
               )}
             </div>
@@ -442,7 +543,7 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
         ) : (
           <div className="glass-card rounded-3xl p-7 text-center space-y-5 animate-pop-in">
             <div className="w-18 h-18 rounded-full bg-[#d4af37]/20 border-2 border-[#f3dc92] flex items-center justify-center mx-auto">
-              {roundResult && roundResult.rank <= 3 ? (
+              {displayResult && displayResult.rank <= 3 ? (
                 <Crown className="w-10 h-10 text-[#f3dc92] fill-[#d4af37]" />
               ) : (
                 <Sparkles className="w-9 h-9 text-[#f3dc92]" />
@@ -453,15 +554,15 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
                 Happy 50th Anniversary!
               </p>
               <h2 className="font-display text-3xl sm:text-4xl font-bold gold-text-gradient mt-1">
-                {roundResult
-                  ? roundResult.rank === 1
+                {displayResult
+                  ? displayResult.rank === 1
                     ? '1st Place Champion!'
-                    : `Finished #${roundResult.rank} of ${roundResult.total_players}`
+                    : `Finished #${displayResult.rank} of ${displayResult.total_players}`
                   : 'Thanks for Playing!'}
               </h2>
-              {roundResult && (
+              {displayResult && (
                 <p className="font-mono text-3xl font-extrabold text-[#faf3e3] mt-3">
-                  {roundResult.score.toLocaleString()} <span className="text-base text-[#f3dc92]">pts</span>
+                  {displayResult.score.toLocaleString()} <span className="text-base text-[#f3dc92]">pts</span>
                 </p>
               )}
             </div>

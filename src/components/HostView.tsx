@@ -222,7 +222,13 @@ export function HostView({ onBackHome }: HostViewProps) {
       if (updatedGame) setGame(updatedGame);
       const updatedPlayers = await backend.getPlayers(session.gameId);
       setPlayers(updatedPlayers);
-      sound.playReveal();
+      if (document.visibilityState === 'visible') {
+        if (resultStats.correct_count === 0) {
+          sound.playWrong();
+        } else {
+          sound.playReveal();
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to reveal answer.');
     } finally {

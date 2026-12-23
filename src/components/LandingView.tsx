@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Crown, Heart, MonitorPlay, Sparkles, ArrowRight } from 'lucide-react';
 import { EVENT_CONFIG } from '../data/questions';
 import { backend } from '../lib/backend';
+import { sound } from '../lib/sound';
 import type { PlayerSession } from '../types/quiz';
 
 interface LandingViewProps {
@@ -47,6 +48,7 @@ export function LandingView({
     }
 
     setJoining(true);
+    sound.unlock();
     try {
       const session = await backend.joinGame(cleanCode, cleanName);
       onJoined(session);

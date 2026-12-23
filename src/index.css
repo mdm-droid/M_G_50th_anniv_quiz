@@ -100,6 +100,77 @@
   }
 }
 
+@keyframes missShake {
+  0% {
+    opacity: 0;
+    transform: scale(0.96) translateX(0);
+  }
+  14% {
+    opacity: 1;
+    transform: scale(1) translateX(-10px) rotate(-0.8deg);
+  }
+  28% {
+    transform: translateX(9px) rotate(0.7deg);
+  }
+  44% {
+    transform: translateX(-7px) rotate(-0.4deg);
+  }
+  60% {
+    transform: translateX(5px) rotate(0.3deg);
+  }
+  76% {
+    transform: translateX(-2px) rotate(-0.15deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) rotate(0);
+  }
+}
+
+@keyframes missIconWobble {
+  0% {
+    opacity: 0;
+    transform: scale(0.65) rotate(-16deg);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1.08) rotate(10deg);
+  }
+  60% {
+    transform: scale(0.96) rotate(-6deg);
+  }
+  80% {
+    transform: scale(1.02) rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes missRipple {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+}
+
+@keyframes missGlowWash {
+  0% {
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0.35;
+  }
+}
+
 .animate-float-slow {
   animation: floatSlow 6s ease-in-out infinite;
 }
@@ -110,6 +181,31 @@
 
 .animate-podium-rise {
   animation: podiumRise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-miss-shake {
+  animation: missShake 0.58s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.animate-miss-icon {
+  animation: missIconWobble 0.6s ease-out both;
+}
+
+.animate-miss-ripple {
+  animation: missRipple 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-miss-glow {
+  animation: missGlowWash 0.95s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-miss-shake,
+  .animate-miss-icon,
+  .animate-miss-ripple,
+  .animate-miss-glow {
+    animation: none;
+  }
 }
 
 .btn-gold {
