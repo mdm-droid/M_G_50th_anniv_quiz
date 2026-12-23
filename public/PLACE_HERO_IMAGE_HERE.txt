@@ -1,0 +1,4 @@
+Drop your parents' anniversary photo in this `public/` folder and name it:
+  anniversary-photo.jpg
+
+(Or update `HERO_IMAGE_FILENAME` in `src/data/questions.ts` if you prefer .png or .webp.)
