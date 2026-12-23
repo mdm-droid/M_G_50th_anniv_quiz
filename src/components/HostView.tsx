@@ -23,7 +23,7 @@ import type { GameRecord, HostSession, PlayerRecord, QuestionStats } from '../ty
 
 const HOST_SESSION_KEY = 'golden50_host_session_v1';
 const HOST_AUTH_KEY = 'golden50_host_authed_v1';
-const REQUIRED_HOST_PIN = ((import.meta.env.VITE_HOST_PIN as string | undefined)?.trim() || '1976');
+const REQUIRED_HOST_PIN = (import.meta.env.VITE_HOST_PIN?.trim() || '1976');
 
 interface HostViewProps {
   onBackHome: () => void;
@@ -64,6 +64,11 @@ export function HostView({ onBackHome }: HostViewProps) {
   const currentQuestion = useMemo(() => {
     if (!game || game.current_question_index < 0) return null;
     return QUIZ_QUESTIONS[game.current_question_index] ?? null;
+  }, [game]);
+
+  const nextQuestion = useMemo(() => {
+    if (!game) return null;
+    return QUIZ_QUESTIONS[game.current_question_index + 1] ?? null;
   }, [game]);
 
   const joinUrl = useMemo(() => {
@@ -113,7 +118,6 @@ export function HostView({ onBackHome }: HostViewProps) {
     }
   }, []);
 
-  // Load or auto-create game once authenticated
   useEffect(() => {
     if (!authed) return;
     let active = true;
@@ -154,7 +158,6 @@ export function HostView({ onBackHome }: HostViewProps) {
     };
   }, [authed, session, createFreshGame]);
 
-  // Subscribe to Realtime updates (Host-only player/answer feed + fallback poll)
   useEffect(() => {
     if (!authed || !session) return;
     let active = true;
@@ -169,7 +172,7 @@ export function HostView({ onBackHome }: HostViewProps) {
         prevPlayerCountRef.current = list.length;
         setPlayers(list);
       } catch {
-        // ignore transient network hiccup
+        // ignore transient hiccup
       }
     };
 
@@ -190,7 +193,6 @@ export function HostView({ onBackHome }: HostViewProps) {
       },
     });
 
-    // Gentle 3s fallback sync so venue Wi-Fi hiccups never stall the TV display
     const poll = window.setInterval(() => {
       void refreshPlayers();
       const latestGame = gameRef.current;
@@ -228,7 +230,6 @@ export function HostView({ onBackHome }: HostViewProps) {
     }
   }, [session, game]);
 
-  // Countdown timer loop during active question
   useEffect(() => {
     if (!game || game.status !== 'question' || !game.question_started_at) {
       setRemainingMs(0);
@@ -261,7 +262,6 @@ export function HostView({ onBackHome }: HostViewProps) {
     return () => window.clearInterval(timer);
   }, [game, handleReveal]);
 
-  // Fire golden confetti & fanfare on the final podium
   useEffect(() => {
     if (game?.status !== 'finished') return;
     sound.playFanfare();
@@ -332,7 +332,6 @@ export function HostView({ onBackHome }: HostViewProps) {
     void createFreshGame();
   };
 
-  /* --------------------------- HOST PIN GATE --------------------------- */
   if (!authed) {
     return (
       <main className="relative z-10 min-h-[100dvh] flex items-center justify-center p-4">
@@ -387,6 +386,9 @@ export function HostView({ onBackHome }: HostViewProps) {
   const durationMs = (game?.question_duration_sec ?? EVENT_CONFIG.defaultQuestionDurationSec) * 1000;
   const progressPct = durationMs > 0 ? Math.max(0, Math.min(100, (remainingMs / durationMs) * 100)) : 0;
   const secondsLeft = Math.ceil(remainingMs / 1000);
+  const isNewRoundNext = Boolean(
+    nextQuestion?.round && currentQuestion?.round && nextQuestion.round !== currentQuestion.round
+  );
 
   return (
     <div className="relative z-10 min-h-[100dvh] flex flex-col px-4 sm:px-8 py-4 sm:py-6 max-w-7xl mx-auto">
@@ -456,7 +458,6 @@ export function HostView({ onBackHome }: HostViewProps) {
         </div>
       )}
 
-      {/* Main Dynamic Stage */}
       <main className="flex-1 flex flex-col justify-center py-6">
         {!game || !session ? (
           <div className="text-center py-16">
@@ -466,7 +467,6 @@ export function HostView({ onBackHome }: HostViewProps) {
         ) : game.status === 'lobby' ? (
           /* ============================ LOBBY ============================ */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch animate-pop-in">
-            {/* Join Instructions & QR Code */}
             <div className="lg:col-span-5 glass-card rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-between text-center">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#f3dc92]">
@@ -489,7 +489,6 @@ export function HostView({ onBackHome }: HostViewProps) {
               </div>
             </div>
 
-            {/* Joined Guests Roster */}
             <div className="lg:col-span-7 glass-card rounded-3xl p-6 sm:p-8 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between gap-4 mb-5">
@@ -536,7 +535,7 @@ export function HostView({ onBackHome }: HostViewProps) {
 
               <div className="mt-6 pt-5 border-t border-[#d4af37]/20 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <p className="text-xs sm:text-sm text-[#efe2c4]/70">
-                  {totalQuestions} questions • Kahoot-style speed scoring (up to 1,000 pts each)
+                  4 rounds • {totalQuestions} questions • Kahoot-style speed scoring
                 </p>
                 <button
                   type="button"
@@ -553,12 +552,19 @@ export function HostView({ onBackHome }: HostViewProps) {
         ) : (game.status === 'question' || game.status === 'reveal') && currentQuestion ? (
           /* ==================== QUESTION & REVEAL ==================== */
           <div className="space-y-6 animate-pop-in">
-            {/* Top Status Row: Question #, Countdown / Reveal Badge, Answers Counter */}
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#d4af37]/40 bg-[#d4af37]/12 px-4 py-1.5 text-sm font-semibold text-[#f3dc92]">
-                <span>
-                  Question {game.current_question_index + 1} of {totalQuestions}
-                </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {currentQuestion.round && (
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-[#d4af37]/50 bg-[#d4af37]/20 px-4 py-1.5 text-sm font-bold text-[#faf3e3]">
+                    <Sparkles className="w-3.5 h-3.5 text-[#f3dc92]" />
+                    <span>{currentQuestion.round}</span>
+                  </div>
+                )}
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#d4af37]/35 bg-[#0b1324]/80 px-4 py-1.5 text-sm font-semibold text-[#f3dc92]">
+                  <span>
+                    Question {game.current_question_index + 1} of {totalQuestions}
+                  </span>
+                </div>
               </div>
 
               {game.status === 'question' ? (
@@ -589,7 +595,6 @@ export function HostView({ onBackHome }: HostViewProps) {
               )}
             </div>
 
-            {/* Countdown Progress Bar */}
             {game.status === 'question' && (
               <div className="h-3 w-full rounded-full bg-[#0a1120] border border-[#d4af37]/25 overflow-hidden">
                 <div
@@ -605,14 +610,12 @@ export function HostView({ onBackHome }: HostViewProps) {
               </div>
             )}
 
-            {/* Question Prompt Card */}
             <div className="cream-card rounded-3xl px-6 sm:px-10 py-8 sm:py-10 text-center">
               <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold text-[#0f1a2e] leading-snug">
                 {currentQuestion.prompt}
               </h2>
             </div>
 
-            {/* 4 Answer Options (Live Voting OR Reveal Breakdown) */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {currentQuestion.options.map((optText, idx) => {
                 const theme = OPTION_THEMES[idx];
@@ -633,7 +636,6 @@ export function HostView({ onBackHome }: HostViewProps) {
                         : `${theme.bg} ${theme.border} shadow-xl`
                     }`}
                   >
-                    {/* Animated Vote Bar Fill during Reveal */}
                     {isReveal && (
                       <div
                         className={`absolute inset-y-0 left-0 transition-all duration-700 ease-out ${
@@ -675,7 +677,6 @@ export function HostView({ onBackHome }: HostViewProps) {
               })}
             </div>
 
-            {/* Optional Fun Fact / Story on Reveal */}
             {game.status === 'reveal' && currentQuestion.funFact && (
               <div className="glass-card rounded-2xl px-6 py-4 border-[#d4af37]/45 flex items-start gap-3 animate-pop-in">
                 <Sparkles className="w-5 h-5 text-[#e5c158] shrink-0 mt-0.5" />
@@ -690,7 +691,6 @@ export function HostView({ onBackHome }: HostViewProps) {
               </div>
             )}
 
-            {/* Host Action Bar */}
             <div className="flex items-center justify-end gap-3 pt-2">
               {game.status === 'question' ? (
                 <button
@@ -735,6 +735,12 @@ export function HostView({ onBackHome }: HostViewProps) {
               <h2 className="font-display text-4xl sm:text-5xl font-bold gold-text-gradient mt-1">
                 Top Standings
               </h2>
+              {isNewRoundNext && nextQuestion?.round && (
+                <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-[#d4af37]/50 bg-[#d4af37]/15 px-4 py-1 text-xs font-bold uppercase tracking-wider text-[#f3dc92]">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Up Next: {nextQuestion.round}</span>
+                </div>
+              )}
             </div>
 
             <div className="glass-card rounded-3xl p-5 sm:p-7 space-y-2.5">
@@ -816,7 +822,9 @@ export function HostView({ onBackHome }: HostViewProps) {
                   className="btn-gold rounded-2xl px-8 py-4 text-lg flex items-center gap-2 cursor-pointer"
                 >
                   <span>
-                    Next Question ({game.current_question_index + 2} of {totalQuestions})
+                    {isNewRoundNext
+                      ? `Start ${nextQuestion?.round?.split(':')[0] ?? 'Next Round'} (Q${game.current_question_index + 2}/${totalQuestions})`
+                      : `Next Question (${game.current_question_index + 2} of ${totalQuestions})`}
                   </span>
                   <ArrowRight className="w-5 h-5" />
                 </button>
@@ -837,9 +845,7 @@ export function HostView({ onBackHome }: HostViewProps) {
               </h2>
             </div>
 
-            {/* 2nd - 1st - 3rd Animated Podium */}
             <div className="grid grid-cols-3 gap-3 sm:gap-6 items-end pt-6 max-w-3xl mx-auto">
-              {/* 2nd Place */}
               <div className="flex flex-col items-center animate-podium-rise" style={{ animationDelay: '0.2s' }}>
                 {players[1] ? (
                   <>
@@ -859,7 +865,6 @@ export function HostView({ onBackHome }: HostViewProps) {
                 </div>
               </div>
 
-              {/* 1st Place */}
               <div className="flex flex-col items-center animate-podium-rise" style={{ animationDelay: '0.45s' }}>
                 <Crown className="w-10 h-10 sm:w-12 sm:h-12 text-[#f3dc92] fill-[#d4af37] drop-shadow-[0_0_16px_rgba(212,175,55,0.8)] mb-2" />
                 {players[0] ? (
@@ -880,7 +885,6 @@ export function HostView({ onBackHome }: HostViewProps) {
                 </div>
               </div>
 
-              {/* 3rd Place */}
               <div className="flex flex-col items-center animate-podium-rise" style={{ animationDelay: '0.05s' }}>
                 {players[2] ? (
                   <>
@@ -901,7 +905,6 @@ export function HostView({ onBackHome }: HostViewProps) {
               </div>
             </div>
 
-            {/* Honorable Mentions (4th–12th) */}
             {players.length > 3 && (
               <div className="glass-card rounded-3xl p-5 max-w-2xl mx-auto">
                 <p className="text-xs uppercase tracking-[0.2em] text-[#f3dc92] font-semibold mb-3">

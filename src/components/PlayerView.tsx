@@ -73,7 +73,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
     }
   }, [session.gameId, session.playerId]);
 
-  // Initial load + Realtime game state subscription + phone wake/reconnect sync
   useEffect(() => {
     void syncFromServer();
 
@@ -91,7 +90,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
     document.addEventListener('visibilitychange', onWake);
     window.addEventListener('online', onOnline);
 
-    // Light safety poll every 6s in case a phone drops Realtime on flaky venue Wi-Fi
     const safetyPoll = window.setInterval(() => {
       void syncFromServer();
     }, 6000);
@@ -104,7 +102,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
     };
   }, [session.gameId, syncFromServer]);
 
-  // Reset local vote state when a new question begins; fetch result on reveal/leaderboard/finished
   useEffect(() => {
     if (!game) return;
 
@@ -123,7 +120,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
       (game.status === 'reveal' || game.status === 'leaderboard' || game.status === 'finished') &&
       game.current_question_index >= 0
     ) {
-      // Spread 50-100 player fetches over 0-250ms to keep DB responses crisp
       const jitter = Math.floor(Math.random() * 250);
       const t = window.setTimeout(() => {
         void backend
@@ -136,7 +132,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
     }
   }, [game?.status, game?.current_question_index, session.gameId, session.playerId]);
 
-  // Trigger celebratory gold confetti when the player nails a question or lands in Top 3!
   useEffect(() => {
     if (!game || !roundResult) return;
 
@@ -155,7 +150,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
     }
   }, [game?.status, game?.current_question_index, roundResult]);
 
-  // Countdown bar on phone during active question
   useEffect(() => {
     if (!game || game.status !== 'question' || !game.question_started_at) {
       setRemainingMs(0);
@@ -201,7 +195,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
 
   return (
     <div className="relative z-10 min-h-[100dvh] flex flex-col max-w-lg mx-auto px-4 py-4">
-      {/* Compact Player Header */}
       <header className="flex items-center justify-between gap-2 pb-3 border-b border-[#d4af37]/20">
         <div className="min-w-0">
           <p className="text-[10px] uppercase tracking-[0.2em] text-[#f3dc92] font-semibold">
@@ -236,7 +229,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
         </div>
       </header>
 
-      {/* Main Phone Stage */}
       <main className="flex-1 flex flex-col justify-center py-5">
         {loading || !game ? (
           <div className="text-center py-12">
@@ -244,7 +236,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
             <p className="font-display text-xl text-[#faf3e3]">Connecting to the party...</p>
           </div>
         ) : game.status === 'lobby' ? (
-          /* ======================== PLAYER LOBBY ======================== */
           <div className="glass-card rounded-3xl p-7 text-center animate-pop-in space-y-5">
             <div className="w-16 h-16 rounded-full bg-[#d4af37]/15 border-2 border-[#d4af37]/60 flex items-center justify-center mx-auto">
               <Sparkles className="w-8 h-8 text-[#e5c158]" />
@@ -266,7 +257,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
             </div>
           </div>
         ) : game.status === 'question' && currentQuestion ? (
-          /* ======================== ACTIVE QUESTION ======================== */
           <div className="flex-1 flex flex-col justify-between gap-4 animate-pop-in">
             <div className="space-y-3">
               <div className="flex items-center justify-between text-xs font-semibold">
@@ -297,6 +287,11 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
               </div>
 
               <div className="cream-card rounded-2xl p-4 sm:p-5 text-center">
+                {currentQuestion.round && (
+                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#8f6a14] mb-1.5">
+                    {currentQuestion.round}
+                  </p>
+                )}
                 <h2 className="font-display text-lg sm:text-xl font-bold text-[#0f1a2e] leading-snug">
                   {currentQuestion.prompt}
                 </h2>
@@ -304,7 +299,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
             </div>
 
             {selectedOption !== null ? (
-              /* Answer Locked In State */
               <div className="glass-card rounded-3xl p-6 text-center space-y-4 my-auto animate-pop-in">
                 <div className="w-14 h-14 rounded-2xl bg-[#d4af37]/20 border border-[#f3dc92]/60 flex items-center justify-center mx-auto">
                   <CheckCircle2 className="w-8 h-8 text-[#f3dc92]" />
@@ -322,7 +316,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
                 </p>
               </div>
             ) : secondsLeft <= 0 ? (
-              /* Timer Expired before Tap */
               <div className="glass-card rounded-3xl p-6 text-center space-y-3 my-auto animate-pop-in">
                 <Clock className="w-12 h-12 text-[#e5c158] mx-auto" />
                 <h3 className="font-display text-2xl font-bold text-[#faf3e3]">Time&apos;s Up!</h3>
@@ -331,7 +324,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
                 </p>
               </div>
             ) : (
-              /* 4 Tactile Answer Buttons */
               <div className="flex-1 flex flex-col justify-center gap-3">
                 {submitMessage && (
                   <div className="rounded-xl bg-[#a62d3d]/30 border border-[#e07b87]/50 px-3.5 py-2.5 text-xs text-center text-[#ffd6dc]">
@@ -363,7 +355,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
             )}
           </div>
         ) : game.status === 'reveal' && currentQuestion ? (
-          /* ======================== ROUND REVEAL ======================== */
           <div className="glass-card rounded-3xl p-7 text-center space-y-5 animate-pop-in">
             {roundResult?.is_correct ? (
               <>
@@ -429,7 +420,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
             )}
           </div>
         ) : game.status === 'leaderboard' ? (
-          /* ======================== LEADERBOARD PAUSE ======================== */
           <div className="glass-card rounded-3xl p-7 text-center space-y-5 animate-pop-in">
             <Trophy className="w-12 h-12 text-[#e5c158] mx-auto" />
             <div>
@@ -450,7 +440,6 @@ export function PlayerView({ session, onLeave }: PlayerViewProps) {
             </p>
           </div>
         ) : (
-          /* ======================== FINISHED ======================== */
           <div className="glass-card rounded-3xl p-7 text-center space-y-5 animate-pop-in">
             <div className="w-18 h-18 rounded-full bg-[#d4af37]/20 border-2 border-[#f3dc92] flex items-center justify-center mx-auto">
               {roundResult && roundResult.rank <= 3 ? (

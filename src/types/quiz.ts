@@ -2,6 +2,8 @@ export type GameStatus = 'lobby' | 'question' | 'reveal' | 'leaderboard' | 'fini
 
 export interface QuizQuestion {
   id: string;
+  /** Optional round heading shown on the TV & phone screens */
+  round?: string;
   prompt: string;
   options: [string, string, string, string];
   /** 0 = A, 1 = B, 2 = C, 3 = D */
